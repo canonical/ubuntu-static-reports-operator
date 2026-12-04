@@ -11,6 +11,7 @@ import socket
 from pathlib import Path
 from subprocess import CalledProcessError, SubprocessError
 
+import charms.operator_libs_linux.v1.systemd as systemd
 import ops
 from charmlibs.apt import PackageError, PackageNotFoundError
 from charms.operator_libs_linux.v1.systemd import SystemdError
@@ -46,6 +47,9 @@ class UbuntuStaticReportsCharm(ops.CharmBase):
         self.framework.observe(self.on.upgrade_charm, self._on_install)
         self.framework.observe(self.on.config_changed, self._on_config_changed)
         self.framework.observe(self.on["run-report"].action, self._on_run_report)
+        self.framework.observe(
+            self.on["update-archive-tools"].action, self._on_update_archive_tools
+        )
         self.framework.observe(
             self.on["static-reports-diagnose"].action,
             self._on_static_reports_diagnose,
@@ -208,6 +212,21 @@ class UbuntuStaticReportsCharm(ops.CharmBase):
                 "report": json.dumps(document, sort_keys=True, separators=(",", ":")),
             }
         )
+
+    def _on_update_archive_tools(self, event: ops.ActionEvent):
+        """Start the checkout update unit without waiting for it."""
+        unit = "update-archive-tools.service"
+        try:
+            if self._staticreports._report_is_active(unit):
+                event.set_results({"status": "already-running"})
+                return
+            systemd.service_start(unit, "--no-block")
+        except (SystemdError, OSError) as error:
+            self.unit.status = ops.ActiveStatus()
+            event.fail(f"Could not start {unit}: {error}")
+            return
+        self.unit.status = ops.ActiveStatus()
+        event.set_results({"status": "started"})
 
     def _on_run_report(self, event: ops.ActionEvent):
         """Run one report, or explicitly interrupt and restart it."""

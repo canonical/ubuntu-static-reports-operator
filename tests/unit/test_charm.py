@@ -647,3 +647,38 @@ def test_lpuser_lp_oauthkey_returns_none_when_secret_refresh_fails(error):
     result = UbuntuStaticReportsCharm._lpuser_lp_oauthkey.fget(charm)
 
     assert result is None
+
+
+@patch("charm.StaticReports._report_is_active", return_value=False)
+@patch("charm.systemd.service_start")
+def test_update_archive_tools_action_starts_the_unit_without_waiting(
+    service_start, active_mock, ctx, base_state
+):
+    out = ctx.run(ctx.on.action("update-archive-tools"), base_state)
+
+    service_start.assert_called_once_with("update-archive-tools.service", "--no-block")
+    assert ctx.action_results == {"status": "started"}
+    assert out.unit_status == ActiveStatus()
+
+
+@patch("charm.StaticReports._report_is_active", return_value=True)
+@patch("charm.systemd.service_start")
+def test_update_archive_tools_action_reports_an_update_already_in_progress(
+    service_start, active_mock, ctx, base_state
+):
+    ctx.run(ctx.on.action("update-archive-tools"), base_state)
+
+    service_start.assert_not_called()
+    assert ctx.action_results == {"status": "already-running"}
+
+
+@patch("charm.systemd.service_start")
+def test_update_archive_tools_action_fails_when_the_unit_cannot_start(
+    service_start, ctx, base_state
+):
+    service_start.side_effect = SystemdError("start failed")
+
+    with pytest.raises(ops.testing.ActionFailed) as failure:
+        ctx.run(ctx.on.action("update-archive-tools"), base_state)
+
+    assert "Could not start update-archive-tools.service" in failure.value.message

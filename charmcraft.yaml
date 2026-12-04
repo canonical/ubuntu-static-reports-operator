@@ -79,6 +79,17 @@ actions:
           - update-nbs
           - seeded-in-ubuntu-indexer
     additionalProperties: false
+  update-archive-tools:
+    description: |
+      Update the ubuntu-archive-tools checkout the report services run from.
+      Starts a systemd oneshot that pulls the checkout under an exclusive lock:
+      running reports finish first, reports starting during the pull wait for it.
+      The action returns immediately. Check /health/health.json under "tools" to
+      see whether the update is still pending and which commit the checkout is at.
+    additionalProperties: false
+    results:
+      status:
+        description: '"started", or "already-running" if an update is in progress.'
   run-report:
     description: |
       Run one static report synchronously. Does not force regeneration when
