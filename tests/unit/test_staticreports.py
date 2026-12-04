@@ -159,6 +159,7 @@ def test_install_creates_srv_directories_and_copies_scripts(monkeypatch):
     assert ("copy", "src/script/lp_series.py", "/usr/bin") in ops
     assert ("copy", "src/staticreports_health.py", staticreports.HEALTH_MODULE_INSTALL_PATH) in ops
     assert ("copy", "src/script/static-reports-diagnose", "/usr/bin") in ops
+    assert ("copy", "src/script/update-checkout", "/usr/bin") in ops
     assert ("copy", "src/script/update-bugpatterns", "/usr/bin") in ops
     assert ("copy", "src/script/update-sync-blocklist", "/usr/bin") in ops
     assert ("copy", "src/script/update-seeds", "/usr/bin") in ops
@@ -402,7 +403,9 @@ def test_setup_systemd_units_configures_all_report_services_then_reloads(monkeyp
 
     sr.setup_systemd_units()
 
-    assert set(called[:-1]) == set(staticreports.UBUNTU_STATIC_REPORT_SERVICES)
+    expected = set(staticreports.UBUNTU_STATIC_REPORT_SERVICES)
+    expected.add(staticreports.ARCHIVE_TOOLS_UPDATE_SERVICE)
+    assert set(called[:-1]) == expected
     assert called.count("daemon-reload") == 1
     assert called[-1] == "daemon-reload"
 

@@ -71,6 +71,10 @@ UNATTENDED_UPGRADES_CONFIG_PATH = Path("/etc/apt/apt.conf.d/50unattended-upgrade
 
 UBUNTU_STATIC_REPORT_SERVICES = list(SERVICE_NAMES)
 
+# The oneshot that pulls the ubuntu-archive-tools checkout under an exclusive
+# flock; started by the update-archive-tools action and never scheduled.
+ARCHIVE_TOOLS_UPDATE_SERVICE = "update-archive-tools"
+
 LP_OAUTH_KEY_PATH = "/home/ubuntu/.config/lp-ubuntu-archive-unprivileged-bot.oauth"
 
 ARCHIVE_MIRROR_ENV_PATH = "/etc/staticreports/archive-mirror.env"
@@ -353,6 +357,7 @@ class StaticReports:
             shutil.copy("src/script/update-mismatches", "/usr/bin")
             shutil.copy("src/script/update-nbs", "/usr/bin")
             shutil.copy("src/script/seeded-in-ubuntu-indexer", "/usr/bin")
+            shutil.copy("src/script/update-checkout", "/usr/bin")
             shutil.copy("src/nginx/staticreports.conf", NGINX_SITE_CONFIG_PATH)
             shutil.copy("src/nginx/robots.txt", ROBOTS_TXT_WEB_PATH)
             shutil.chown(ROBOTS_TXT_WEB_PATH, "ubuntu", "ubuntu")
@@ -609,4 +614,5 @@ class StaticReports:
         """Set up all needed systemd services and timers, then reload their definitions."""
         for service in UBUNTU_STATIC_REPORT_SERVICES:
             self.setup_systemd_unit(service)
+        self.setup_systemd_unit(ARCHIVE_TOOLS_UPDATE_SERVICE)
         systemd.daemon_reload()

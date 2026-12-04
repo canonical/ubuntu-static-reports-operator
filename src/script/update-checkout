@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Update a git checkout the static reports run from.
+
+Run by a systemd oneshot under an exclusive flock on the checkout's lock, so
+running reports finish before the pull and reports that start during the pull
+wait for it to complete. Takes the checkout's name and writes the resulting
+commit to /run/<name>.commit for the health publisher.
+
+The lock path is left to the unit's flock prefix so that each checkout has its
+own lock and updaters for different checkouts never block each other.
+"""
+
+import argparse
+import logging
+import subprocess
+import sys
+from pathlib import Path
+
+# Checkouts that may be updated this way, by name.
+CHECKOUTS = {
+    "ubuntu-archive-tools": Path("/usr/local/src/ubuntu-archive-tools"),
+}
+
+logger = logging.getLogger("update-checkout")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("checkout", choices=sorted(CHECKOUTS), help="checkout to update")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    repo_path = CHECKOUTS[args.checkout]
+
+    try:
+        subprocess.run(["git", "pull"], cwd=repo_path, check=True, timeout=300)
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        ).stdout.strip()
+    except subprocess.SubprocessError as error:
+        logger.error("update failed: %s", error)
+        return 1
+    Path(f"/run/{args.checkout}.commit").write_text(f"{commit}\n", encoding="utf-8")
+    logger.info("%s now at %s", args.checkout, commit)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
