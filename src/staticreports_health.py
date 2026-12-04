@@ -47,6 +47,12 @@ OUTCOMES = frozenset(
         "failed",
     }
 )
+# Checkouts that can be updated by a oneshot under an exclusive flock, mapped
+# to the service that updates them. Units must not use the report Description
+# prefix, or the catalog would treat them as reports.
+TOOL_SPECS = {
+    "ubuntu-archive-tools": {"service": "update-archive-tools"},
+}
 _STARTED_AT = datetime.now(timezone.utc)
 logger = logging.getLogger(__name__)
 
@@ -634,6 +640,7 @@ class HealthCollector:
         units = [f"{name}.service" for name in SERVICE_NAMES]
         units += [f"{name}.timer" for name, spec in REPORT_SPECS.items() if spec.interval]
         units.append("nginx.service")
+        units.extend(f"{spec['service']}.service" for spec in TOOL_SPECS.values())
         try:
             completed = self.runner(
                 [
@@ -820,6 +827,21 @@ class HealthCollector:
             ),
         }
 
+    def _tool_entry(self, name: str, spec: dict[str, Any], unit: dict[str, str]) -> dict[str, Any]:
+        """Describe one updatable checkout and any update in flight."""
+        return {
+            "name": name,
+            "pending": unit.get("ActiveState") in {"active", "activating"},
+            "state": unit.get("ActiveState", "unknown"),
+        }
+
+    def _tools(self, units: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
+        """Describe each updatable checkout, in TOOL_SPECS order."""
+        return [
+            self._tool_entry(name, spec, units.get(f"{spec['service']}.service", {}))
+            for name, spec in TOOL_SPECS.items()
+        ]
+
     def collect(self, service: str | None = None) -> dict[str, Any]:
         """Return health for one report or all reports and local serving."""
         selected = _selected_service_names(service)
@@ -858,6 +880,7 @@ class HealthCollector:
             "summary": summary,
             "reports": reports,
             "serving": serving,
+            "tools": self._tools(units),
         }
 
 

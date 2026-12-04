@@ -18,4 +18,4 @@ RestrictSUIDSGID=yes
 WorkingDirectory=/usr/local/src/ubuntu-archive-tools
 
 EnvironmentFile=-/etc/staticreports/archive-mirror.env
-ExecStart=update-nbs
+ExecStart=/usr/bin/flock -s /run/lock/ubuntu-archive-tools.lock update-nbs

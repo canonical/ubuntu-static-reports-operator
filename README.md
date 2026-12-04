@@ -183,6 +183,18 @@ To run one report, use the targeted Juju [action](https://documentation.ubuntu.c
 ❯ juju run ubuntu-static-reports/0 run-report service=update-seeds
 ```
 
+To pull the latest `ubuntu-archive-tools` into the checkout the reports run
+from, use the `update-archive-tools` action. It starts a systemd oneshot and
+returns at once; the pull takes an exclusive lock, so running reports finish
+first and reports that start during the pull wait for it:
+
+```bash
+❯ juju run ubuntu-static-reports/0 update-archive-tools
+```
+
+See [Updating the checkout](docs/operations.md#updating-the-ubuntu-archive-tools-checkout)
+for how to tell when the update has landed.
+
 For long-running reports, use `juju run --background`. The action refuses to
 interrupt an active service unless `restart=true` is explicitly supplied. See
 [Targeted recovery with `run-report`](docs/operations.md#targeted-recovery-with-run-report)
