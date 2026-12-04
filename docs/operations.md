@@ -137,6 +137,52 @@ systemd properties, small outcome/state files, fixed output checks, and the
 loopback nginx probe. Full history and future alerting belong to COS, not Juju
 status messages.
 
+## Updating the ubuntu-archive-tools checkout
+
+Several reports execute directly from the `ubuntu-archive-tools` git checkout
+at `/usr/local/src/ubuntu-archive-tools`, which is normally refreshed only on
+charm upgrades. The `update-archive-tools` action pulls it in place:
+
+```bash
+juju run ubuntu-static-reports/0 update-archive-tools
+```
+
+The action starts the `update-archive-tools` systemd oneshot and returns
+immediately with `status: started`, or `status: already-running` if an update
+is in progress. It never waits for the pull.
+
+The oneshot runs `/usr/bin/update-checkout ubuntu-archive-tools`, which
+takes an exclusive `flock` on `/run/lock/ubuntu-archive-tools.lock`. Every report that runs from the checkout
+holds a shared lock on the same file for the duration of its run. As a result
+a pull waits for any running report to finish, and any report that starts
+during a pull waits for the pull to complete. No report ever executes against
+a half-updated tree, and no timers are stopped.
+
+Because the pull waits for running reports, the unit can stay `activating` for
+as long as the longest report, up to its `TimeoutStartSec` of one hour. If a
+report runs longer than that the update fails and can simply be started again. To check on it without re-running the action, read the `tools` section
+of the published health document:
+
+```bash
+curl -s http://<host>/health/health.json | jq .tools
+```
+
+```json
+[
+  {
+    "name": "ubuntu-archive-tools",
+    "commit": "abc1234",
+    "pending": false,
+    "state": "inactive"
+  }
+]
+```
+
+There is one entry per checkout that can be updated this way. `commit` is the
+short hash the checkout was at after the last successful pull, and `pending` is
+true while its update unit is active or activating. Reports pick up new code on
+their next scheduled run.
+
 ## Targeted recovery with `run-report`
 
 `run-report` synchronously runs exactly one report service:
@@ -233,7 +279,7 @@ eight-hour systemd limits. No recovery is triggered by these checks.
 ## JSON document
 
 The top-level document contains `schema_version`, `generated_at`, `status`,
-`summary`, `reports`, and `serving`. Each report contains its service name,
+`summary`, `reports`, `serving`, and `tools`. Each report contains its service name,
 health status, outcome, reason, and applicable attempt, success, publication,
 runtime, and lineage fields. Consumers must tolerate additive fields within the
 same schema version.
