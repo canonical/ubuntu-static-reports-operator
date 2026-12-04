@@ -233,7 +233,9 @@ eight-hour systemd limits. No recovery is triggered by these checks.
 ## JSON document
 
 The top-level document contains `schema_version`, `generated_at`, `status`,
-`summary`, `reports`, and `serving`. Each report contains its service name,
+`summary`, `reports`, `serving`, and `checkouts`. `checkouts` maps each git
+checkout the reports run from to the short commit it is at, read from git, or
+`null` if the checkout cannot be read. Each report contains its service name,
 health status, outcome, reason, and applicable attempt, success, publication,
 runtime, and lineage fields. Consumers must tolerate additive fields within the
 same schema version.

@@ -47,6 +47,12 @@ OUTCOMES = frozenset(
         "failed",
     }
 )
+# Git checkouts the reports run from, by name. The health document reports the
+# commit each one is at.
+CHECKOUTS = {
+    "ubuntu-archive-tools": Path("/usr/local/src/ubuntu-archive-tools"),
+}
+
 _STARTED_AT = datetime.now(timezone.utc)
 logger = logging.getLogger(__name__)
 
@@ -820,6 +826,24 @@ class HealthCollector:
             ),
         }
 
+    def _checkout_commit(self, path: Path) -> str | None:
+        """Read the short commit a checkout is at, or None if it cannot be read."""
+        try:
+            result = self.runner(
+                ["git", "-C", str(path), "rev-parse", "--short", "HEAD"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return result.stdout.strip() or None
+
+    def _checkouts(self) -> dict[str, str | None]:
+        """Report the commit of each checkout, in CHECKOUTS order."""
+        return {name: self._checkout_commit(path) for name, path in CHECKOUTS.items()}
+
     def collect(self, service: str | None = None) -> dict[str, Any]:
         """Return health for one report or all reports and local serving."""
         selected = _selected_service_names(service)
@@ -858,6 +882,7 @@ class HealthCollector:
             "summary": summary,
             "reports": reports,
             "serving": serving,
+            "checkouts": self._checkouts(),
         }
 
 

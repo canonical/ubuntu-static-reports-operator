@@ -602,3 +602,54 @@ def test_mirror_dir_is_read_from_charm_environment(tmp_path):
 
     assert collector._outputs_present("update-archive-mirror") is True
     assert collector._snapshots("update-archive-mirror") == ("snapshot.custom", "", "")
+
+
+def test_checkouts_section_reads_each_commit_from_git(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        health,
+        "CHECKOUTS",
+        {"ubuntu-archive-tools": tmp_path / "u-a-t", "germinate": tmp_path / "germinate"},
+    )
+    calls = []
+
+    def runner(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(
+            command, 0, stdout=f"{Path(command[2]).name}-hash\n", stderr=""
+        )
+
+    checkouts = health.HealthCollector(runner=runner)._checkouts()
+
+    assert checkouts == {"ubuntu-archive-tools": "u-a-t-hash", "germinate": "germinate-hash"}
+    assert calls[0] == [
+        "git",
+        "-C",
+        str(tmp_path / "u-a-t"),
+        "rev-parse",
+        "--short",
+        "HEAD",
+    ]
+
+
+def test_checkouts_section_tolerates_an_unreadable_checkout(monkeypatch, tmp_path):
+    monkeypatch.setattr(health, "CHECKOUTS", {"ubuntu-archive-tools": tmp_path / "absent"})
+
+    def runner(command, **kwargs):
+        raise subprocess.CalledProcessError(128, command)
+
+    assert health.HealthCollector(runner=runner)._checkouts() == {"ubuntu-archive-tools": None}
+
+
+def test_collect_publishes_checkouts():
+    def runner(command, **kwargs):
+        output = (
+            "abc1234\n"
+            if command[:2] == ["git", "-C"]
+            else "Id=update-nbs.service\nActiveState=inactive\n\n"
+        )
+        return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+    document = health.HealthCollector(runner=runner).collect()
+
+    assert document["checkouts"] == {"ubuntu-archive-tools": "abc1234"}
+    json.dumps(document)
