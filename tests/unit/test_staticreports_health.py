@@ -602,3 +602,79 @@ def test_mirror_dir_is_read_from_charm_environment(tmp_path):
 
     assert collector._outputs_present("update-archive-mirror") is True
     assert collector._snapshots("update-archive-mirror") == ("snapshot.custom", "", "")
+
+
+def _tools_runner(state: str):
+    def runner(command, **kwargs):
+        output = (
+            "Id=update-archive-tools.service\nActiveState=inactive\n\n"
+            f"Id=update-germinate-checkout.service\nActiveState={state}\n\n"
+        )
+        return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+    return runner
+
+
+def test_tools_section_reports_pending_from_unit_state(monkeypatch):
+    monkeypatch.setattr(
+        health,
+        "TOOL_SPECS",
+        {
+            "ubuntu-archive-tools": {"service": "update-archive-tools"},
+            "germinate": {"service": "update-germinate-checkout"},
+        },
+    )
+
+    def entry(state: str) -> dict:
+        return health.HealthCollector(runner=_tools_runner(state))._tools(
+            {"update-germinate-checkout.service": {"ActiveState": state}}
+        )[1]
+
+    assert entry("inactive") == {
+        "name": "germinate",
+        "pending": False,
+        "state": "inactive",
+    }
+    assert entry("activating") == {
+        "name": "germinate",
+        "pending": True,
+        "state": "activating",
+    }
+
+
+def test_tools_section_reports_unknown_for_a_missing_unit(monkeypatch):
+    monkeypatch.setattr(
+        health, "TOOL_SPECS", {"ubuntu-archive-tools": {"service": "update-archive-tools"}}
+    )
+
+    entry = health.HealthCollector(runner=_tools_runner("inactive"))._tools({})[0]
+
+    assert entry == {"name": "ubuntu-archive-tools", "pending": False, "state": "unknown"}
+
+
+def test_collect_queries_every_update_unit_and_publishes_tools(monkeypatch):
+    monkeypatch.setattr(
+        health,
+        "TOOL_SPECS",
+        {
+            "ubuntu-archive-tools": {"service": "update-archive-tools"},
+            "germinate": {"service": "update-germinate-checkout"},
+        },
+    )
+    calls = []
+
+    def runner(command, **kwargs):
+        calls.append(command)
+        output = (
+            "Id=update-archive-tools.service\nActiveState=inactive\n\n"
+            "Id=update-germinate-checkout.service\nActiveState=active\n\n"
+        )
+        return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+    document = health.HealthCollector(runner=runner).collect()
+
+    assert "update-archive-tools.service" in calls[0]
+    assert "update-germinate-checkout.service" in calls[0]
+    assert [tool["name"] for tool in document["tools"]] == ["ubuntu-archive-tools", "germinate"]
+    assert document["tools"][1]["pending"] is True
+    json.dumps(document)
